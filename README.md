@@ -60,7 +60,7 @@ client side with the <code>key</code> and then sent to the server. data is store
 never persisted to disk. the server never sees the encryption key and cannot decrypt the contents
 of the notes even if it tried to.
 
-> View counts are guaranteed with one running instance of cryptgeon. Multiple instances connected to the same cache instance can run into race conditions, where a note might be retrieved more than the view count allows.
+> View consumption is atomic in the cache (a Lua check-and-decrement script), so the view count holds even when multiple cryptgeon instances share one cache. Views are still guaranteed only as long as the cache itself is a single logical instance - independent replicas of a clustered cache do not share the decrement.
 
 ## Screenshot
 
