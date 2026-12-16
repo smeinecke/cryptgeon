@@ -2,6 +2,16 @@ import { encode, decode } from "@msgpack/msgpack";
 
 import type { ServerNote, Status } from "./types.js";
 
+export class PayloadTooLargeError extends Error {
+  constructor(
+    public readonly maxSize: number | undefined,
+    public readonly actualSize: number | undefined,
+  ) {
+    super("payload too large");
+    this.name = "PayloadTooLargeError";
+  }
+}
+
 let server = "";
 
 export function setServer(url: string) {
@@ -16,12 +26,21 @@ function api(path: string) {
   return `${server}/api/v3/${path}`;
 }
 
-export async function create(note: ServerNote): Promise<{ id: string }> {
+export async function create(note: ServerNote, maxSize?: number): Promise<{ id: string }> {
+  const body = encode(note);
+  // Exact pre-flight size check: the server limits the request body, which is
+  // larger than the plaintext (compression of incompressible data can expand
+  // slightly, plus encryption and msgpack framing overhead), so validating
+  // plaintext size client-side would be wrong at the boundary.
+  if (maxSize !== undefined && body.byteLength > maxSize) {
+    throw new PayloadTooLargeError(maxSize, body.byteLength);
+  }
   const res = await fetch(api("notes"), {
     method: "POST",
     headers: { "content-type": "application/msgpack" },
-    body: encode(note),
+    body,
   });
+  if (res.status === 413) throw new PayloadTooLargeError(maxSize, body.byteLength);
   if (!res.ok) throw new Error("create failed");
   const buf = await res.arrayBuffer();
   const data = decode(new Uint8Array(buf)) as any;

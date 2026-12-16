@@ -4,10 +4,10 @@ import { basename } from 'node:path'
 import mime from 'mime'
 import { getServer, create, packContent, type FileDTO } from '@cryptgeon/shared'
 
-export type UploadOptions = { views?: number; expiration?: number; password?: string }
+export type UploadOptions = { views?: number; expiration?: number; password?: string; maxSize?: number }
 
 export async function upload(input: string | string[], options: UploadOptions): Promise<string> {
-  const { password, ...noteOptions } = options
+  const { password, maxSize, ...noteOptions } = options
 
   const payload = packContent(
     typeof input === 'string'
@@ -16,7 +16,7 @@ export async function upload(input: string | string[], options: UploadOptions): 
     password
   )
 
-  const result = await create({ meta: { ...noteOptions, extra: payload.extra }, data: payload.data })
+  const result = await create({ meta: { ...noteOptions, extra: payload.extra }, data: payload.data }, maxSize)
   let url = `${getServer()}/note/${result.id}`
   if (!password) url += `#${Buffer.from(payload.key).toString('hex')}`
   return url
