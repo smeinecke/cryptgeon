@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { encode } from "@msgpack/msgpack";
-import { packContent, unpackContent } from "./payload";
-import { bytesToUtf8, utf8ToBytes, generateKey, encrypt } from "./crypto";
+import { extractSalt, packContent, unpackContent } from "./payload";
+import { bytesToUtf8, utf8ToBytes, generateKey, encrypt, deriveKey } from "./crypto";
 import { compress } from "./compression";
 
 describe("payload", () => {
@@ -89,5 +89,42 @@ describe("payload", () => {
     const key = generateKey();
     const ct = encrypt(compress(crafted), key, new Uint8Array());
     expect(() => unpackContent(ct, key, new Uint8Array())).toThrow("Malformed files payload");
+  });
+});
+describe("extractSalt", () => {
+  it("roundtrips honest kdf params", async () => {
+    const packed = packContent({ type: "text", text: "hi" }, "pw1234");
+    const salt = extractSalt(packed.extra);
+    expect(salt).toBeInstanceOf(Uint8Array);
+    expect(salt.length).toBe(16);
+    // The full client chain: extracted salt derives a key that decrypts.
+    const key = deriveKey("pw1234", salt);
+    const content = unpackContent(packed.data, key, packed.extra);
+    expect(content).toEqual({ type: "text", data: "hi" });
+    const wrong = deriveKey("nope", salt);
+    expect(() => unpackContent(packed.data, wrong, packed.extra)).toThrow();
+  });
+
+  it("rejects malformed extra fast", async () => {
+    expect(() => extractSalt(new Uint8Array())).toThrow();
+    expect(() => extractSalt(new Uint8Array([1, 2, 3]))).toThrow();
+    expect(() => extractSalt(encode({ salt: null }))).toThrow();
+    expect(() => extractSalt(encode({ salt: "" }))).toThrow();
+    expect(() => extractSalt(encode({ other: 1 }))).toThrow();
+  });
+
+  it("rejects array-like length bombs without iterating them", async () => {
+    // A crafted object with a huge length property must be rejected
+    // structurally, before any Uint8Array conversion could iterate it.
+    const bomb = encode({ salt: { length: 4e9 } });
+    const start = Date.now();
+    expect(() => extractSalt(new Uint8Array(bomb))).toThrow();
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
+  it("rejects oversized and empty salts", async () => {
+    expect(() => extractSalt(encode({ salt: new Uint8Array(0) }))).toThrow();
+    expect(() => extractSalt(encode({ salt: new Uint8Array(200) }))).toThrow();
+    expect(extractSalt(encode({ salt: new Uint8Array(16) })).length).toBe(16);
   });
 });

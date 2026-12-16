@@ -1,12 +1,10 @@
 <script lang="ts">
 	import {
 		deriveKey,
+		extractSalt,
 		hexToBytes,
-		decode,
 		info,
 		get as apiGet,
-		unpackContent,
-		type FileDTO,
 	} from '@cryptgeon/shared'
 	import { onMount } from 'svelte'
 	import { t } from 'svelte-intl-precompile'
@@ -83,8 +81,7 @@
 			loading = $t('common.decrypting')
 			let key: Uint8Array
 			if (hasExtra && serverNote.meta.extra && serverNote.meta.extra.length > 0) {
-				const derivation = decode(serverNote.meta.extra) as any
-				key = deriveKey(password!, new Uint8Array(derivation.salt))
+				key = deriveKey(password!, extractSalt(serverNote.meta.extra))
 			} else {
 				key = hexToBytes(password!)
 			}

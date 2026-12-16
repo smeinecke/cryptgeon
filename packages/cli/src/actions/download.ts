@@ -1,7 +1,6 @@
 import inquirer from 'inquirer'
-import { decode } from '@msgpack/msgpack'
 import pretty from 'pretty-bytes'
-import { deriveKey, setServer, info, get, unpackContent } from '@cryptgeon/shared'
+import { deriveKey, setServer, info, get, unpackContent, extractSalt } from '@cryptgeon/shared'
 
 import { saveDownloadedFile } from '../utils/filename.js'
 
@@ -18,7 +17,7 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
   let salt: Uint8Array | null = null
   if (passwordProtected) {
     try {
-      salt = new Uint8Array((decode(meta.extra!) as any).salt)
+      salt = extractSalt(meta.extra!)
     } catch {
       throw new Error('Note is corrupted')
     }
@@ -75,19 +74,22 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
       if (all) {
         selected = files
       } else {
-        const { names } = await inquirer.prompt([
+        // Same-named entries are legal in crafted or pasted notes, so the
+        // index is the choice value - keying by name would silently select
+        // every duplicate at once.
+        const { indices } = await inquirer.prompt([
           {
             type: 'checkbox',
             message: 'What files should be saved?',
-            name: 'names',
-            choices: files.map((f) => ({
-              value: f.name,
+            name: 'indices',
+            choices: files.map((f, i) => ({
+              value: i,
               name: `${f.name} - ${pretty(f.data.length, { binary: true })}`,
               checked: true,
             })),
           },
         ])
-        selected = files.filter((f) => names.includes(f.name))
+        selected = files.filter((_, i) => indices.includes(i))
       }
       if (!selected.length) throw new Error('No files selected')
       // Sequential on purpose: concurrent saves race on the exists-check and
