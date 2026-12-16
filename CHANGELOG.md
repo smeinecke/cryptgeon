@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Web: empty notes report the dedicated `empty_content` error instead of a generic creation failure (the translation existed in all 11 locales but was never wired); invalid view/expiration input no longer masquerades as empty content.
 - CLI: directories are rejected up front instead of failing mid-upload with a cryptic read error.
 - CLI: the file picker keys choices by index - same-named entries no longer force-select every duplicate at once.
+- CLI: `--views 0` is rejected instead of being silently overwritten with the default of 1 - the note previously went out with a policy the user did not ask for.
 - API client surfaces the backend's validation messages ("views too high", ...) instead of a generic "create failed".
 - Web: the decryption timeout scales with note size - the fixed 10s budget that guards against hanging decryptions also cut off legitimate large notes on slow devices.
 - Backend: the documented `VERBOSITY` setting is wired to an actual logger - it was validated at startup but no logging framework existed. Requests log at info level with note ids redacted, since an id alone is enough to consume a note.
