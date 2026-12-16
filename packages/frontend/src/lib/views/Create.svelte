@@ -85,7 +85,10 @@
 		const seen = new Set<string>()
 		const pasted: File[] = []
 		for (const f of raw) {
-			const key = `${f.name}|${f.size}`
+			// clipboardData.files and .items usually expose the same file twice,
+			// but distinct files can share a name and size - include lastModified
+			// so only true duplicates are dropped.
+			const key = `${f.name}|${f.size}|${f.lastModified}`
 			if (!seen.has(key)) {
 				seen.add(key)
 				pasted.push(f)
@@ -146,7 +149,7 @@
 						fileCopies.map((f) => f.data.buffer)
 					)
 				: { type: 'text', text: textContent }
-			const payload = await worker.pack(noteInput, customPassword || undefined)
+			const payload = await worker.api.pack(noteInput, customPassword || undefined)
 			const serverNote: ServerNote = {
 				meta: {
 					...(timeExpiration ? { expiration: limit } : { views: limit }),
