@@ -18,9 +18,10 @@ export function getStdin(timeout: number = 1000): Promise<string> {
       resolve('')
     }
 
-    // Stop listening after `timeout` ms of inactivity, otherwise hangs
-    // indefinitely on a TTY. The timer resets on every chunk so slow pipes
-    // are not truncated mid-stream.
+    // Stop waiting if nothing arrives within `timeout` ms - stdin is then
+    // not a pipe anyone writes to (e.g. inherited from a parent process) and
+    // waiting would hang the command. Once data does arrive the timer is
+    // disarmed and the stream is read to its end.
     const arm = () => {
       clearTimeout(t)
       t = setTimeout(stop, timeout)
