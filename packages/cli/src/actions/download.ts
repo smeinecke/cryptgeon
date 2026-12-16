@@ -12,27 +12,52 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
   const meta = await info(id)
   if (!meta) throw new Error('Note does not exist or is expired')
 
-  let key: Uint8Array
-  if (meta.extra && meta.extra.length > 0) {
-    if (suggestedPassword) {
-      const derivation = decode(meta.extra) as any
-      key = deriveKey(suggestedPassword, new Uint8Array(derivation.salt))
-    } else {
+  const passwordProtected = !!(meta.extra && meta.extra.length > 0)
+  const salt = passwordProtected ? new Uint8Array((decode(meta.extra!) as any).salt) : null
+
+  // Resolve the first password before consuming the note, so aborting the
+  // prompt leaves the note untouched.
+  let password: string | undefined
+  if (passwordProtected) {
+    password = suggestedPassword
+    if (!password) {
       const response = await inquirer.prompt([
         { type: 'password', message: 'Note password', name: 'password' },
       ])
-      const derivation = decode(meta.extra) as any
-      key = deriveKey(response.password, new Uint8Array(derivation.salt))
+      password = response.password
     }
-  } else {
-    const hex = url.hash.slice(1)
-    key = new Uint8Array(Buffer.from(hex, 'hex'))
   }
 
   const note = await get(id)
   if (!note) throw new Error('Could not load note')
 
-  const content = unpackContent(note.data, key, meta.extra)
+  // Decryption is retried locally: fetching the note consumes a view, so a
+  // mistyped password must not force another download.
+  const maxAttempts = passwordProtected ? 3 : 1
+  let content: ReturnType<typeof unpackContent> | null = null
+  let lastError: unknown = null
+  for (let attempt = 1; attempt <= maxAttempts && !content; attempt++) {
+    let key: Uint8Array
+    if (passwordProtected) {
+      if (attempt > 1) {
+        const response = await inquirer.prompt([
+          { type: 'password', message: 'Note password', name: 'password' },
+        ])
+        password = response.password
+      }
+      key = deriveKey(password!, salt!)
+    } else {
+      const hex = url.hash.slice(1)
+      key = new Uint8Array(Buffer.from(hex, 'hex'))
+    }
+    try {
+      content = unpackContent(note.data, key, meta.extra)
+    } catch (e) {
+      lastError = e
+      if (attempt < maxAttempts) console.error('Decryption failed, try again.')
+    }
+  }
+  if (!content) throw lastError instanceof Error ? lastError : new Error('Decryption failed')
 
   switch (content.type) {
     case 'files':
@@ -56,7 +81,9 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
         selected = files.filter((f) => names.includes(f.name))
       }
       if (!selected.length) throw new Error('No files selected')
-      await Promise.all(selected.map((f) => saveDownloadedFile(f.name, f.data)))
+      // Sequential on purpose: concurrent saves race on the exists-check and
+      // same-named files would overwrite each other.
+      for (const f of selected) await saveDownloadedFile(f.name, f.data)
       break
     case 'text':
       console.log(content.data)

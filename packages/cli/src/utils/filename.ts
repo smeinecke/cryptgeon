@@ -12,10 +12,17 @@ export function safeDownloadName(name: string): string {
 export async function saveDownloadedFile(name: string, data: Uint8Array, directory = process.cwd()) {
 	const safe = safeDownloadName(name)
 	let filename = resolve(directory, safe)
-	try {
-		await access(filename, constants.R_OK)
-		filename = resolve(directory, `${Date.now()}-${safe}`)
-	} catch {}
+	// The exists-check-then-write pattern is only safe because callers save
+	// sequentially; concurrent use would race.
+	for (let attempt = 0; ; attempt++) {
+		try {
+			await access(filename, constants.R_OK)
+			const prefix = attempt === 0 ? `${Date.now()}` : `${Date.now()}-${attempt}`
+			filename = resolve(directory, `${prefix}-${safe}`)
+		} catch {
+			break
+		}
+	}
 	await writeFile(filename, data)
 	console.log(`Saved: ${basename(filename)}`)
 	return filename
