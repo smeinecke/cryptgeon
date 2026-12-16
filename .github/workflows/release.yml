@@ -26,10 +26,9 @@ jobs:
           PREV="$(git describe --tags --abbrev=0 HEAD^ || true)"
           gh release create "$TAG" --generate-notes ${PREV:+--notes-start-tag "$PREV"}
 
-  # Docker images are only built on manual dispatch - tag pushes create a
-  # GitHub Release instead of publishing to ghcr.
+  # Runs on tag pushes and manual dispatch (for rebuilding an image for an
+  # existing tag). Tag pushes also create a GitHub Release via the job above.
   docker:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

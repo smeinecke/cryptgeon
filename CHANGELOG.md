@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Pasted file extensions are resolved via the `mime` package instead of a custom lookup map (upstream review feedback on #211).
-- Tag pushes create a GitHub Release instead of publishing a Docker image; images are only built on manual workflow dispatch.
+- Tag pushes create a GitHub Release in addition to publishing the Docker image; the image can also be rebuilt via manual workflow dispatch.
 
 ## [Unreleased] — v3 (major rewrite)
 
