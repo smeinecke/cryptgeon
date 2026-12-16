@@ -11,6 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Test assets (test/assets/**) are LFS objects; without pulling them
+          # the file tests run against 132-byte pointer files and never
+          # exercise real binary payloads.
+          lfs: true
 
       # Node
       - uses: pnpm/action-setup@v6
