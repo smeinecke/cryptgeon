@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encode, decode } from '@msgpack/msgpack'
-import { setServer, getServer, create, info, get, status } from './api'
+import { setServer, getServer, create, info, get, status, PayloadTooLargeError } from './api'
 
 const server = 'http://example.test'
 const created = encode({ id: 'abc123' })
@@ -60,6 +60,40 @@ describe('api client', () => {
     expect(result?.meta?.views).toBe(0)
     const init = fetchMock.mock.calls[0]![1]!
     expect(init.method).toBe('DELETE')
+    vi.unstubAllGlobals()
+  })
+
+ it('create rejects oversize payload before hitting the network', async () => {
+    setServer(server)
+    const fetchMock = mockFetch(created)
+    vi.stubGlobal('fetch', fetchMock)
+    const note = { meta: { views: 1 }, data: new Uint8Array(2048) }
+    await expect(create(note, 1024)).rejects.toBeInstanceOf(PayloadTooLargeError)
+    expect(fetchMock).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+ it('create accepts payload within maxSize', async () => {
+    setServer(server)
+    const fetchMock = mockFetch(created)
+    vi.stubGlobal('fetch', fetchMock)
+    const note = { meta: { views: 1 }, data: new Uint8Array(100) }
+    const result = await create(note, 1024)
+    expect(result).toEqual({ id: 'abc123' })
+    expect(fetchMock).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+ it('create maps HTTP 413 to PayloadTooLargeError', async () => {
+    setServer(server)
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 413,
+      arrayBuffer: async () => new ArrayBuffer(0),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const note = { meta: { views: 1 }, data: new Uint8Array(10) }
+    await expect(create(note)).rejects.toBeInstanceOf(PayloadTooLargeError)
     vi.unstubAllGlobals()
   })
 

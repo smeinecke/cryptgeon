@@ -5,7 +5,7 @@ import prettyBytes from 'pretty-bytes'
 
 import { download } from './actions/download.js'
 import { upload } from './actions/upload.js'
-import { setServer, status } from '@cryptgeon/shared'
+import { PayloadTooLargeError, setServer, status } from '@cryptgeon/shared'
 import { parseFile, parseNumber } from './utils/parsers.js'
 import { getStdin } from './utils/stdin.js'
 import { checkConstrains, exit } from './utils/utils.js'
@@ -53,16 +53,19 @@ send
   .addOption(password)
   .action(async (files, options) => {
     setServer(options.server!)
-    await checkConstrains(options)
+    const constrains = await checkConstrains(options)
     options.password ||= await getStdin()
     try {
       const url = await upload(files, {
         ...(options.views !== undefined ? { views: options.views } : {}),
         ...(options.minutes !== undefined ? { expiration: options.minutes } : {}),
         password: options.password,
+        maxSize: constrains.max_size,
       })
       console.log(`Note created:\n\n${url}`)
-    } catch {
+    } catch (e) {
+      if (e instanceof PayloadTooLargeError)
+        exit(`Note is too big for this server (max ${prettyBytes(constrains.max_size)})`)
       exit('Could not create note')
     }
   })
@@ -75,16 +78,19 @@ send
   .addOption(password)
   .action(async (text, options) => {
     setServer(options.server!)
-    await checkConstrains(options)
+    const constrains = await checkConstrains(options)
     options.password ||= await getStdin()
     try {
       const url = await upload(text, {
         ...(options.views !== undefined ? { views: options.views } : {}),
         ...(options.minutes !== undefined ? { expiration: options.minutes } : {}),
         password: options.password,
+        maxSize: constrains.max_size,
       })
       console.log(`Note created:\n\n${url}`)
-    } catch {
+    } catch (e) {
+      if (e instanceof PayloadTooLargeError)
+        exit(`Note is too big for this server (max ${prettyBytes(constrains.max_size)})`)
       exit('Could not create note')
     }
   })

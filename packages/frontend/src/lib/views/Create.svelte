@@ -3,6 +3,7 @@
 		create as apiCreate,
 		bytesToHex,
 		packContent,
+		PayloadTooLargeError,
 		type FileDTO,
 		type NoteInput,
 		type ServerNote,
@@ -159,7 +160,7 @@
 			}
 
 			loading = $t('common.uploading')
-			const response = await apiCreate(serverNote)
+			const response = await apiCreate(serverNote, $status?.max_size)
 			result = {
 				id: response.id,
 				password: customPassword ? undefined : bytesToHex(payload.key),
@@ -167,7 +168,11 @@
 			notify.success($t('home.messages.note_created'))
 		} catch (e) {
 			console.error(e)
-			notify.error($t('home.errors.note_error'))
+			if (e instanceof PayloadTooLargeError) {
+				notify.error($t('home.errors.note_too_big'))
+			} else {
+				notify.error($t('home.errors.note_error'))
+			}
 		} finally {
 			loading = null
 		}
