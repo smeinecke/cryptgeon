@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CLI: directories are rejected up front instead of failing mid-upload with a cryptic read error.
 - CLI: the file picker keys choices by index - same-named entries no longer force-select every duplicate at once.
 - API client surfaces the backend's validation messages ("views too high", ...) instead of a generic "create failed".
+- Web: the decryption timeout scales with note size - the fixed 10s budget that guards against hanging decryptions also cut off legitimate large notes on slow devices.
 
 ### Changed
 
@@ -24,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `docker-compose.yaml` and all examples pointed at `cupcakearmy/cryptgeon:v3`, an image that was never published - every copy-pasted deployment failed at pull time. All references now point at the published fork image.
 - The nginx example configs set `client_max_body_size` (nginx defaults to 1MB and would reject larger notes before cryptgeon could apply its own limit), and the examples configure `SIZE_LIMIT` consistently instead of falling back to the 1KiB application default.
+- The backend now waits up to 30s for the cache at startup instead of panicking immediately - compose-style deployments start both at once and `depends_on` does not wait for valkey to accept connections, so fresh installations crash-looped and stayed dead wherever no restart policy was configured.
 
 ### Testing
 
