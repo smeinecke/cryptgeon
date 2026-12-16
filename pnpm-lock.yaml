@@ -16,6 +16,9 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
 
+patchedDependencies:
+  lz4js@0.2.0: 73a69ec9e55114951407b9aac078c43a0fc6043ccde5747ff99bc8a1717d19b9
+
 importers:
 
   .:
@@ -139,7 +142,7 @@ importers:
         version: 2.4.0
       lz4js:
         specifier: ^0.2.0
-        version: 0.2.0
+        version: 0.2.0(patch_hash=73a69ec9e55114951407b9aac078c43a0fc6043ccde5747ff99bc8a1717d19b9)
     devDependencies:
       '@tsconfig/strictest':
         specifier: 'catalog:'
@@ -1676,6 +1679,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
@@ -2479,9 +2483,11 @@ packages:
 
   yuku-codegen@0.5.48:
     resolution: {integrity: sha512-p7HxD5Xl4jzDzqMrGePAOeSHmRY4g58h4HuGq15weQFPxuPWd/W6e7nqp/+Lea6JfpOdBwJOAyXFqIZ/J9Zfnw==}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-parser@0.5.48:
     resolution: {integrity: sha512-OWBfhrpgK9+/4+IXG9oT8Bao4AhViQA7vdyNNH7EUg8dQYgwa70XtIBWTpCEme1P1ECyoDNYkn0wT63f8XRcVA==}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   zimmerframe@1.1.5:
     resolution: {integrity: sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA==}
@@ -3852,7 +3858,7 @@ snapshots:
 
   lz-string@1.5.0: {}
 
-  lz4js@0.2.0: {}
+  lz4js@0.2.0(patch_hash=73a69ec9e55114951407b9aac078c43a0fc6043ccde5747ff99bc8a1717d19b9): {}
 
   magic-string@0.30.21:
     dependencies:
