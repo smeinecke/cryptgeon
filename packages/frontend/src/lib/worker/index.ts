@@ -21,14 +21,20 @@ export async function unpackWithTimeout(
 	data: Uint8Array,
 	key: Uint8Array,
 	extra: Uint8Array | undefined,
-	timeoutMs = 10_000
+	timeoutMs?: number
 ): Promise<NoteContent> {
+	// The timeout exists to kill genuinely hanging decryptions, so it must
+	// scale with the input: a large legitimate note on a slow device can need
+	// far longer than a small one, while a hang is infinite either way.
+	// Budget a 10s base plus ~200ms per MiB - even slow mobile devices
+	// decrypt several MiB per second, so only a real hang can hit this.
+	const budget = timeoutMs ?? 10_000 + Math.ceil(data.length / (1024 * 1024)) * 200
 	const handle = createWorker()
 	try {
 		return await Promise.race([
 			handle.api.unpack(data, key, extra),
 			new Promise<never>((_, reject) =>
-				setTimeout(() => reject(new Error('decryption timed out')), timeoutMs)
+				setTimeout(() => reject(new Error('decryption timed out')), budget)
 			),
 		])
 	} finally {
