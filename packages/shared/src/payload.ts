@@ -63,10 +63,15 @@ export function unpackContent(
       const file = entry as Partial<FileDTO> & { data: unknown };
       file.name = typeof file.name === "string" && file.name ? file.name : `file-${i}`;
       file.mime = typeof file.mime === "string" ? file.mime : "application/octet-stream";
+      // Only true arrays are converted: strings and plain objects are
+      // array-like too, and a crafted object with a huge length property
+      // would make the Uint8Array constructor iterate billions of times,
+      // pinning the opener's CPU. Real arrays are bounded by the size of
+      // the decrypted payload itself, so they cannot amplify anything.
       file.data =
         file.data instanceof Uint8Array
           ? file.data
-          : new Uint8Array((file.data ?? []) as number[]);
+          : new Uint8Array(Array.isArray(file.data) ? (file.data as number[]) : []);
       file.size = typeof file.size === "number" ? file.size : file.data.length;
     }
   }

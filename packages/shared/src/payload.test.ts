@@ -62,6 +62,28 @@ describe("payload", () => {
     expect(content.data[2]!.size).toBe(0);
   });
 
+  it("does not hang on crafted array-like data with huge length", () => {
+    // A crafted entry can carry a plain object or string as data. Both are
+    // array-like, and a huge length property would make the Uint8Array
+    // constructor iterate billions of times, pinning the opener's CPU.
+    const crafted = encode({
+      type: "files",
+      data: [
+        { name: "evil.bin", data: { length: 4e9 } },
+        { name: "evil2.bin", data: "AAAA" },
+      ],
+    });
+    const key = generateKey();
+    const ct = encrypt(compress(crafted), key, new Uint8Array());
+    const start = Date.now();
+    const content = unpackContent(ct, key, new Uint8Array());
+    expect(Date.now() - start).toBeLessThan(1000);
+    if (content.type !== "files") throw new Error("expected files");
+    expect(content.data[0]!.data).toBeInstanceOf(Uint8Array);
+    expect(content.data[0]!.data.length).toBe(0);
+    expect(content.data[1]!.data.length).toBe(0);
+  });
+
   it("rejects non-object file entries", () => {
     const crafted = encode({ type: "files", data: [null, "just-a-string"] });
     const key = generateKey();
