@@ -28,8 +28,22 @@ async fn api_not_found() -> axum::http::StatusCode {
 async fn main() {
     dotenv().ok();
 
-    if !store::can_reach_cache() {
-        println!("cannot reach cache");
+    // The cache is typically started alongside the app (docker compose,
+    // kubernetes) and may need a moment to become ready - depends_on only
+    // waits for the container to exist, not for valkey to accept connections.
+    // Retry for a grace period instead of crash-looping fresh deployments.
+    let mut cache_ready = false;
+    for attempt in 0..30 {
+        if store::can_reach_cache() {
+            cache_ready = true;
+            break;
+        }
+        if attempt == 0 {
+            eprintln!("cache not ready yet, waiting");
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+    if !cache_ready {
         panic!("cannot reach cache");
     }
 
