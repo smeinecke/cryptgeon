@@ -137,7 +137,7 @@
 			}
 
 			const limit = parseInt((timeExpiration ? note.expiration : note.views) as any)
-			if (!Number.isFinite(limit) || limit < 1) throw new EmptyContentError()
+			if (!Number.isFinite(limit) || limit < 1) throw new Error('invalid expiration or views limit')
 
 			// transfer() detaches buffers - pass copies so failed submits can be retried
 			const fileCopies = ($state.snapshot(files) as FileDTO[]).map((f) => ({
@@ -170,6 +170,8 @@
 			console.error(e)
 			if (e instanceof PayloadTooLargeError) {
 				notify.error($t('home.errors.note_too_big'))
+			} else if (e instanceof EmptyContentError) {
+				notify.error($t('home.errors.empty_content'))
 			} else {
 				notify.error($t('home.errors.note_error'))
 			}
