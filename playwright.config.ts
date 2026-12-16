@@ -5,6 +5,9 @@ const config: PlaywrightTestConfig = {
     video: 'retain-on-failure',
     baseURL: 'http://localhost:3000',
     actionTimeout: 30_000,
+    // Tests assert on English UI strings; without a fixed locale they fail on
+    // machines whose system language differs.
+    locale: 'en-US',
   },
 
   outputDir: './test-results',
