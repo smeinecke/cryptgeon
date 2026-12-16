@@ -1,9 +1,8 @@
 import inquirer from 'inquirer'
-import { access, constants, writeFile } from 'node:fs/promises'
-import { basename, resolve } from 'node:path'
-import { decode } from '@msgpack/msgpack'
 import pretty from 'pretty-bytes'
-import { deriveKey, setServer, info, get, unpackContent } from '@cryptgeon/shared'
+import { deriveKey, setServer, info, get, unpackContent, extractSalt } from '@cryptgeon/shared'
+
+import { saveDownloadedFile } from '../utils/filename.js'
 
 export async function download(url: URL, all: boolean, suggestedPassword?: string) {
   setServer(url.origin)
@@ -12,27 +11,61 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
   const meta = await info(id)
   if (!meta) throw new Error('Note does not exist or is expired')
 
-  let key: Uint8Array
-  if (meta.extra && meta.extra.length > 0) {
-    if (suggestedPassword) {
-      const derivation = decode(meta.extra) as any
-      key = deriveKey(suggestedPassword, new Uint8Array(derivation.salt))
-    } else {
+  const passwordProtected = !!(meta.extra && meta.extra.length > 0)
+  // A crafted note can carry arbitrary bytes in extra; malformed salt
+  // payloads must surface as a clean error instead of an uncaught throw.
+  let salt: Uint8Array | null = null
+  if (passwordProtected) {
+    try {
+      salt = extractSalt(meta.extra!)
+    } catch {
+      throw new Error('Note is corrupted')
+    }
+  }
+
+  // Resolve the first password before consuming the note, so aborting the
+  // prompt leaves the note untouched.
+  let password: string | undefined
+  if (passwordProtected) {
+    password = suggestedPassword
+    if (!password) {
       const response = await inquirer.prompt([
         { type: 'password', message: 'Note password', name: 'password' },
       ])
-      const derivation = decode(meta.extra) as any
-      key = deriveKey(response.password, new Uint8Array(derivation.salt))
+      password = response.password
     }
-  } else {
-    const hex = url.hash.slice(1)
-    key = new Uint8Array(Buffer.from(hex, 'hex'))
   }
 
   const note = await get(id)
   if (!note) throw new Error('Could not load note')
 
-  const content = unpackContent(note.data, key)
+  // Decryption is retried locally: fetching the note consumes a view, so a
+  // mistyped password must not force another download.
+  const maxAttempts = passwordProtected ? 3 : 1
+  let content: ReturnType<typeof unpackContent> | null = null
+  let lastError: unknown = null
+  for (let attempt = 1; attempt <= maxAttempts && !content; attempt++) {
+    let key: Uint8Array
+    if (passwordProtected) {
+      if (attempt > 1) {
+        const response = await inquirer.prompt([
+          { type: 'password', message: 'Note password', name: 'password' },
+        ])
+        password = response.password
+      }
+      key = deriveKey(password!, salt!)
+    } else {
+      const hex = url.hash.slice(1)
+      key = new Uint8Array(Buffer.from(hex, 'hex'))
+    }
+    try {
+      content = unpackContent(note.data, key)
+    } catch (e) {
+      lastError = e
+      if (attempt < maxAttempts) console.error('Decryption failed, try again.')
+    }
+  }
+  if (!content) throw lastError instanceof Error ? lastError : new Error('Decryption failed')
 
   switch (content.type) {
     case 'files':
@@ -41,32 +74,27 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
       if (all) {
         selected = files
       } else {
-        const { names } = await inquirer.prompt([
+        // Same-named entries are legal in crafted or pasted notes, so the
+        // index is the choice value - keying by name would silently select
+        // every duplicate at once.
+        const { indices } = await inquirer.prompt([
           {
             type: 'checkbox',
             message: 'What files should be saved?',
-            name: 'names',
-            choices: files.map((f) => ({
-              value: f.name,
+            name: 'indices',
+            choices: files.map((f, i) => ({
+              value: i,
               name: `${f.name} - ${pretty(f.data.length, { binary: true })}`,
               checked: true,
             })),
           },
         ])
-        selected = files.filter((f) => names.includes(f.name))
+        selected = files.filter((_, i) => indices.includes(i))
       }
       if (!selected.length) throw new Error('No files selected')
-      await Promise.all(
-        selected.map(async (f) => {
-          let filename = resolve(f.name)
-          try {
-            await access(filename, constants.R_OK)
-            filename = resolve(`${Date.now()}-${f.name}`)
-          } catch {}
-          await writeFile(filename, f.data)
-          console.log(`Saved: ${basename(filename)}`)
-        })
-      )
+      // Sequential on purpose: concurrent saves race on the exists-check and
+      // same-named files would overwrite each other.
+      for (const f of selected) await saveDownloadedFile(f.name, f.data)
       break
     case 'text':
       console.log(content.data)

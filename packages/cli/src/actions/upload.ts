@@ -25,10 +25,13 @@ export async function upload(input: string | string[], options: UploadOptions): 
 async function fileDTOSfromPaths(paths: string[]): Promise<FileDTO[]> {
   return Promise.all(
     paths.map(async (path) => {
-      const extension = path.substring(path.indexOf('.') + 1)
+      // The extension belongs to the file name, not the path: dots in
+      // directory names (or none at all) must not leak into the mime lookup.
+      const name = basename(path)
+      const extension = name.includes('.') ? name.substring(name.lastIndexOf('.') + 1) : ''
       const data = new Uint8Array(await readFile(path))
       return {
-        name: basename(path),
+        name,
         mime: mime.getType(extension) ?? 'application/octet-stream',
         size: data.length,
         data,

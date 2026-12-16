@@ -35,7 +35,7 @@ program
   .addOption(server)
   .action(async (options) => {
     setServer(options.server!)
-    const response = await status()
+    const response = await status().catch(() => exit('Could not reach server'))
     const formatted = Object.fromEntries(
       Object.entries({ ...response, max_size: prettyBytes(response.max_size) })
         .filter(([key]) => !key.startsWith('theme_'))
