@@ -37,7 +37,15 @@ async fn main() {
         .nest("/notes", notes_routes)
         .merge(status_routes);
 
-    let api_routes = Router::new().nest("/v3", v3_routes).fallback(api_not_found);
+    // Note metadata and ciphertext must never be cached by browsers or shared
+    // proxies - previews would otherwise survive the note they describe.
+    let api_routes = Router::new()
+        .nest("/v3", v3_routes)
+        .fallback(api_not_found)
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ));
 
     // index.html is served through csp::spa_index (per-request nonce) for "/"
     // and unknown paths; real asset files are served statically.

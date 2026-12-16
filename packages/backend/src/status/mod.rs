@@ -7,7 +7,7 @@ pub struct Status {
     // General
     pub version: String,
     // Config
-    pub max_size: u32,
+    pub max_size: u64,
     pub max_views: u32,
     pub max_expiration: u32,
     pub allow_advanced: bool,
@@ -26,7 +26,7 @@ pub struct Status {
 pub async fn get_status() -> (StatusCode, Json<Status>) {
     let status = Status {
         version: config::VERSION.to_string(),
-        max_size: *config::LIMIT as u32,
+        max_size: *config::LIMIT as u64,
         max_views: *config::MAX_VIEWS,
         max_expiration: *config::MAX_EXPIRATION,
         allow_advanced: *config::ALLOW_ADVANCED,
