@@ -87,7 +87,7 @@ export async function get(id: string): Promise<ServerNote | null> {
   const data = decode(new Uint8Array(buf)) as any;
   const meta = (data?.meta ?? {}) as ServerNote["meta"];
   meta.extra = coerceBytes(meta.extra);
-  const d = data.data;
+  const d = data?.data;
   return { meta, data: coerceBytes(d) } satisfies ServerNote;
 }
 
