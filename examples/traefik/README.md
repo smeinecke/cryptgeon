@@ -30,6 +30,9 @@ services:
     restart: unless-stopped
     depends_on:
       - cache
+    environment:
+      # Without this the app falls back to its 1 KiB default.
+      SIZE_LIMIT: 4 MiB
     networks:
       - default
       - proxy
@@ -73,6 +76,8 @@ services:
     image: cupcakearmy/cryptgeon:v3
     depends_on:
       - cache
+    environment:
+      SIZE_LIMIT: 4 MiB
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.cryptgeon.rule=Host(`cryptgeon.localhost`)"

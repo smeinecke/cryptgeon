@@ -15,6 +15,10 @@ services:
     image: cupcakearmy/cryptgeon:v3
     depends_on:
       - cache
+    environment:
+      # Without this the app falls back to its 1 KiB default and nginx
+      # accepts larger bodies than the app does.
+      SIZE_LIMIT: 4 MiB
 
   proxy:
     image: nginx:alpine
