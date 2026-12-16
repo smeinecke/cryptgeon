@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { encode } from "@msgpack/msgpack";
 import { packContent, unpackContent } from "./payload";
-import { bytesToUtf8, utf8ToBytes } from "./crypto";
+import { bytesToUtf8, utf8ToBytes, generateKey, encrypt } from "./crypto";
+import { compress } from "./compression";
 
 describe("payload", () => {
   it("round-trips a text note through the full pipeline", () => {
@@ -35,5 +37,35 @@ describe("payload", () => {
       expect(content.data[0]!.name).toBe("a.txt");
       expect(bytesToUtf8(content.data[0]!.data)).toBe("hello");
     }
+  });
+
+  it("normalizes malformed file entries instead of crashing the opener", () => {
+    // Crafted plaintext: a note creator can encode entries with missing or
+    // mistyped fields. The opener must not crash on them.
+    const crafted = encode({
+      type: "files",
+      data: [
+        { name: "ok.txt", mime: "text/plain", size: 2, data: utf8ToBytes("hi") },
+        { data: Array.from(utf8ToBytes("x")) }, // no name/mime/size, data as plain array
+        { name: "nodata.txt" }, // no data at all
+      ],
+    });
+    const key = generateKey();
+    const ct = encrypt(compress(crafted), key, new Uint8Array());
+    const content = unpackContent(ct, key, new Uint8Array());
+    if (content.type !== "files") throw new Error("expected files");
+    expect(content.data[0]!.name).toBe("ok.txt");
+    expect(content.data[1]!.name).toBe("file-1");
+    expect(content.data[1]!.mime).toBe("application/octet-stream");
+    expect(bytesToUtf8(content.data[1]!.data)).toBe("x");
+    expect(content.data[2]!.data).toBeInstanceOf(Uint8Array);
+    expect(content.data[2]!.size).toBe(0);
+  });
+
+  it("rejects non-object file entries", () => {
+    const crafted = encode({ type: "files", data: [null, "just-a-string"] });
+    const key = generateKey();
+    const ct = encrypt(compress(crafted), key, new Uint8Array());
+    expect(() => unpackContent(ct, key, new Uint8Array())).toThrow("Malformed files payload");
   });
 });

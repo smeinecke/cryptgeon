@@ -50,8 +50,25 @@ export function unpackContent(
   if (content.type !== "text" && content.type !== "files") {
     throw new Error("Unknown content type");
   }
-  if (content.type === "files" && !Array.isArray(content.data)) {
-    throw new Error("Malformed files payload");
+  if (content.type === "files") {
+    if (!Array.isArray(content.data)) {
+      throw new Error("Malformed files payload");
+    }
+    // Entries come from the note creator, not the victim's client. Tolerate
+    // missing metadata but never let a crafted entry crash the opener.
+    for (const [i, entry] of content.data.entries()) {
+      if (!entry || typeof entry !== "object") {
+        throw new Error("Malformed files payload");
+      }
+      const file = entry as Partial<FileDTO> & { data: unknown };
+      file.name = typeof file.name === "string" && file.name ? file.name : `file-${i}`;
+      file.mime = typeof file.mime === "string" ? file.mime : "application/octet-stream";
+      file.data =
+        file.data instanceof Uint8Array
+          ? file.data
+          : new Uint8Array((file.data ?? []) as number[]);
+      file.size = typeof file.size === "number" ? file.size : file.data.length;
+    }
   }
   if (content.type === "text" && typeof content.data !== "string") {
     throw new Error("Malformed text payload");
