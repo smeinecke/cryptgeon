@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - post-3.0.0-smeinecke.4 hardening
+
+### Fixed
+
+- Clients now enforce the server-advertised size limit before uploading. The exact encoded body (compression + encryption + framing overhead included) is validated up front and HTTP 413 maps to a typed error - previously oversize notes were fully encrypted and uploaded, then failed with a generic error. The web UI shows the `note_too_big` translation and the CLI reports the actual limit.
+- Crafted array-like payloads can no longer pin the opener's CPU. Three conversion sites trusted attacker-controlled shapes whose `length` property made the `Uint8Array` constructor iterate billions of times: file entry data, the KDF salt in note metadata (both web and CLI - and key derivation runs on the browser main thread, outside the protection of the decryption worker timeout), and legacy array conversion in the API client. All now validate structure before converting.
+- Web: empty notes report the dedicated `empty_content` error instead of a generic creation failure (the translation existed in all 11 locales but was never wired); invalid view/expiration input no longer masquerades as empty content.
+- CLI: directories are rejected up front instead of failing mid-upload with a cryptic read error.
+- CLI: the file picker keys choices by index - same-named entries no longer force-select every duplicate at once.
+- API client surfaces the backend's validation messages ("views too high", ...) instead of a generic "create failed".
+
+### Changed
+
+- Backend serializes note payloads as msgpack binary instead of integer arrays. Random ciphertext inflated the wire format by ~50%, and clients paid a heavy decode amplification (a large note materialized as a JS array of millions of numbers before conversion). Deserialization still accepts the array form, so older clients keep working.
+
+### Deployment
+
+- `docker-compose.yaml` and all examples pointed at `cupcakearmy/cryptgeon:v3`, an image that was never published - every copy-pasted deployment failed at pull time. All references now point at the published fork image.
+- The nginx example configs set `client_max_body_size` (nginx defaults to 1MB and would reject larger notes before cryptgeon could apply its own limit), and the examples configure `SIZE_LIMIT` consistently instead of falling back to the 1KiB application default.
+
+### Testing
+
+- CI pulls Git LFS objects on checkout. Every test asset is LFS-backed, so file tests previously ran against 132-byte pointer files and never exercised real binary payloads - invisible until the re-enabled `too-big` test exposed it.
+- The upstream-skipped oversized-file e2e test is re-enabled and passes.
+
 ## [3.0.0-smeinecke.4] - 2026-12-16
 
 ### Fixed
