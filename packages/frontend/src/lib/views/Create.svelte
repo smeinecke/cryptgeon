@@ -25,8 +25,7 @@
 	import TextArea from '$lib/ui/TextArea.svelte'
 	import { createWorker } from '$lib/worker'
 	import mime from 'mime'
-	import { onMount } from 'svelte'
-
+	
 	let note: { views: number; expiration: number } = $state({ views: 1, expiration: 60 })
 	let files: FileDTO[] = $state([])
 	let result: NoteResult | null = $state(null)
