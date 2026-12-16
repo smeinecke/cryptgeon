@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Web: a wrong password no longer burns the note. The ciphertext is fetched once and cached in the page, so retries decrypt locally instead of consuming another view on every attempt (previously a single typo destroyed a 1-view note).
+- Web: decryption runs with a timeout in a dedicated web worker - a malformed payload can no longer freeze the tab.
+- Web: pasting two distinct files that share a name and size no longer drops one of them (dedupe key now includes `lastModified`).
+- Web: the clipboard helper no longer claims "copied" when both copy methods failed.
+- Web: the note page no longer flashes "note was not found" while the existence probe is still running.
+- Shared: `unpackContent` normalizes malformed file entries (missing name/mime/size/data) instead of crashing the opener on crafted notes.
+- CLI: piped passwords are no longer truncated or silently dropped. stdin is read until the pipe closes once data starts flowing; the idle timeout only applies when nothing arrives at all.
+- CLI: downloading several files that share a name no longer overwrites all but one - saves are sequential and the collision suffix retries until unique.
+- CLI: `open` retries decryption locally (up to 3 attempts) on password-protected notes instead of consuming another view per typo; aborting the initial prompt no longer consumes a view.
+- CLI: `info` exits cleanly instead of dumping a stack trace when the server is unreachable; `send` rejects views/minutes below 1 before hitting the server.
+- Backend: API responses send `Cache-Control: no-store` - note ciphertext and previews must never be cached by browsers or shared proxies.
+- Backend: `/api/v3/status` no longer truncates `max_size` for limits above 4 GiB.
+- deps: patched `lz4js` decompression to terminate on malformed frames (upstream hangs indefinitely in several copy/parse loops). A crafted note could otherwise freeze the decrypting client - browser tab or CLI process alike.
+
+### Testing
+
+- Playwright suite now forces `en-US` locale - tests assert on English UI strings and previously failed on non-English developer machines.
+- New regression tests: wrong-password retry must not burn the note, double submit must not consume multiple views, malformed file entries normalize instead of crashing.
+
 ## [3.0.0-smeinecke.3] - 2026-12-16
 
 ### Changed
