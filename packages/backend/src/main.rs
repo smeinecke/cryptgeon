@@ -9,7 +9,9 @@ use tower_http::{
     compression::CompressionLayer,
     normalize_path::NormalizePathLayer,
     services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
 };
+use axum::http::{HeaderValue, header};
 
 #[macro_use]
 extern crate lazy_static;
@@ -27,6 +29,7 @@ async fn api_not_found() -> axum::http::StatusCode {
 #[tokio::main]
 async fn main() {
     dotenv().ok();
+    config::validate();
 
     if !store::can_reach_cache() {
         println!("cannot reach cache");
@@ -43,9 +46,15 @@ async fn main() {
         .nest("/notes", notes_routes)
         .merge(status_routes);
 
+    // Note metadata and ciphertext must never be cached by browsers or shared
+    // proxies - previews would otherwise survive the note they describe.
     let api_routes = Router::new()
         .nest("/v3", v3_routes)
-        .fallback(api_not_found);
+        .fallback(api_not_found)
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ));
 
     let index = format!("{}{}", config::FRONTEND_PATH.to_string(), "/index.html");
     let serve_dir =
@@ -61,7 +70,27 @@ async fn main() {
                 .deflate(true)
                 .gzip(true)
                 .zstd(true),
-        );
+        )
+        // 'unsafe-inline' for scripts is required by the SPA bundle; tightening
+        // script-src needs a nonce-based policy, which is a separate change.
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+            ),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ));
 
     let app = NormalizePathLayer::trim_trailing_slash().layer(app);
 
