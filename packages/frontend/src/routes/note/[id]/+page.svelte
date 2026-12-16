@@ -16,7 +16,7 @@
 	import ShowNote, { type DecryptedNote } from '$lib/ui/ShowNote.svelte'
 	import TextInput from '$lib/ui/TextInput.svelte'
 	import type { PageData } from './$types'
-	import { createWorker } from '$lib/worker'
+	import { unpackWithTimeout } from '$lib/worker'
 
 	interface Props {
 		data: PageData
@@ -30,7 +30,10 @@
 	let exists = $state(false)
 	let hasExtra = $state(false)
 
-	let loading: string | null = $state(null)
+	// Start in loading state: the existence probe only runs in onMount, and
+	// rendering the form (or worse, the not-found error) before it completes
+	// flashes wrong content on every page load.
+	let loading: string | null = $state('…')
 	let error: string | null = $state(null)
 
 	let valid = $derived(!!password?.length)
@@ -53,10 +56,14 @@
 		}
 	})
 
-	const worker = createWorker()
+	// The ciphertext is cached after the first download: every fetch consumes a
+	// view, so re-entering a wrong password must not hit the server again or
+	// a single typo would burn the remaining views.
+	let serverNote: Awaited<ReturnType<typeof apiGet>> | null = null
 
 	async function show(e: SubmitEvent) {
 		e.preventDefault()
+		if (loading) return
 		try {
 			if (!valid) {
 				error = $t('show.errors.no_password')
@@ -65,10 +72,12 @@
 
 			error = null
 			loading = $t('common.downloading')
-			const serverNote = await apiGet(id)
 			if (!serverNote) {
-				error = $t('show.errors.not_found')
-				return
+				serverNote = await apiGet(id)
+				if (!serverNote) {
+					error = $t('show.errors.not_found')
+					return
+				}
 			}
 
 			loading = $t('common.decrypting')
@@ -80,7 +89,7 @@
 				key = hexToBytes(password!)
 			}
 
-			const content = await worker.unpack(serverNote.data, key, serverNote.meta.extra)
+			const content = await unpackWithTimeout(serverNote.data, key, serverNote.meta.extra)
 
 			switch (content.type) {
 				case 'text':
@@ -90,15 +99,10 @@
 					}
 					break
 				case 'files':
-					const files = (content.data as any[]).map((f: any, i: number) => ({
-						name: f.name ?? `file-${i}`,
-						mime: f.mime ?? 'application/octet-stream',
-						size: f.size ?? f.data?.length ?? 0,
-						data: f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data as any),
-					}))
+					// entries are already normalized by unpackContent
 					note = {
 						meta: { type: 'file' },
-						contents: files,
+						contents: content.data,
 					}
 					break
 				default:
@@ -120,7 +124,7 @@
 		<ShowNote {note} />
 	{:else}
 		<form onsubmit={show}>
-			<fieldset>
+			<fieldset disabled={loading !== null}>
 				<p>{$t('show.explanation')}</p>
 				{#if hasExtra}
 					<TextInput
