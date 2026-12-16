@@ -13,7 +13,16 @@ export async function download(url: URL, all: boolean, suggestedPassword?: strin
   if (!meta) throw new Error('Note does not exist or is expired')
 
   const passwordProtected = !!(meta.extra && meta.extra.length > 0)
-  const salt = passwordProtected ? new Uint8Array((decode(meta.extra!) as any).salt) : null
+  // A crafted note can carry arbitrary bytes in extra; malformed salt
+  // payloads must surface as a clean error instead of an uncaught throw.
+  let salt: Uint8Array | null = null
+  if (passwordProtected) {
+    try {
+      salt = new Uint8Array((decode(meta.extra!) as any).salt)
+    } catch {
+      throw new Error('Note is corrupted')
+    }
+  }
 
   // Resolve the first password before consuming the note, so aborting the
   // prompt leaves the note untouched.
