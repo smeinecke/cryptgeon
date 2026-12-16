@@ -10,13 +10,14 @@ pub struct NoteMeta {
     pub views: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expiration: Option<u32>,
-    #[serde(default)]
+    #[serde(default, with = "serde_bytes")]
     pub extra: Vec<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct CreateRequest {
     pub meta: NoteMeta,
+    #[serde(with = "serde_bytes")]
     pub data: Vec<u8>,
 }
 
@@ -33,6 +34,7 @@ pub struct MetaResponse {
 #[derive(Serialize, Deserialize)]
 pub struct NoteResponse {
     pub meta: NoteMeta,
+    #[serde(with = "serde_bytes")]
     pub data: Vec<u8>,
 }
 
@@ -80,6 +82,62 @@ mod tests {
         assert_eq!(back.views, Some(3));
         assert_eq!(back.expiration, Some(60));
         assert_eq!(back.extra, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn note_response_serializes_data_as_msgpack_bin() {
+        // Regression: without serde_bytes, Vec<u8> was serialized as a msgpack
+        // array of integers - up to 2x wire inflation for random ciphertext and
+        // heavy decode amplification in clients. bin16 marker is 0xc5.
+        let res = NoteResponse {
+            meta: NoteMeta {
+                views: Some(1),
+                expiration: None,
+                extra: vec![],
+            },
+            data: vec![1u8, 2, 3, 4],
+        };
+        let bytes = rmp_serde::to_vec_named(&res).unwrap();
+        // 0xc4 is bin8: the 4-byte payload must use it, not the array marker 0x94.
+        let bin8 = bytes.iter().position(|b| *b == 0xc4);
+        assert!(bin8.is_some(), "data must serialize as msgpack bin");
+        assert!(!bytes.contains(&0x94), "data must not serialize as array");
+    }
+
+    #[test]
+    fn create_request_accepts_both_bin_and_array_data() {
+        // Clients before the bin-format fix (and any non-standard client) may
+        // still send data as a msgpack array of ints; both forms must parse.
+        #[derive(serde::Serialize)]
+        struct CreateBin {
+            meta: NoteMeta,
+            #[serde(with = "serde_bytes")]
+            data: Vec<u8>,
+        }
+        #[derive(serde::Serialize)]
+        struct CreateArray {
+            meta: NoteMeta,
+            data: Vec<u8>,
+        }
+        let meta = NoteMeta {
+            views: Some(1),
+            expiration: None,
+            extra: vec![],
+        };
+        let bin_body = rmp_serde::to_vec_named(&CreateBin {
+            meta: meta.clone(),
+            data: vec![9u8; 3],
+        })
+        .unwrap();
+        let array_body = rmp_serde::to_vec_named(&CreateArray {
+            meta,
+            data: vec![9u8; 3],
+        })
+        .unwrap();
+        for body in [bin_body, array_body] {
+            let parsed: CreateRequest = rmp_serde::from_slice(&body).unwrap();
+            assert_eq!(parsed.data, vec![9u8; 3]);
+        }
     }
 
     #[test]
