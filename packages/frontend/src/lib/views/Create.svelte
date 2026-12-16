@@ -84,7 +84,10 @@
 		const seen = new Set<string>()
 		const pasted: File[] = []
 		for (const f of raw) {
-			const key = `${f.name}|${f.size}`
+			// clipboardData.files and .items usually expose the same file twice,
+			// but distinct files can share a name and size - include lastModified
+			// so only true duplicates are dropped.
+			const key = `${f.name}|${f.size}|${f.lastModified}`
 			if (!seen.has(key)) {
 				seen.add(key)
 				pasted.push(f)
@@ -93,7 +96,8 @@
 
 		isPasting = true
 
-		const dtos: FileDTO[] = await Promise.all(
+		try {
+			const dtos: FileDTO[] = await Promise.all(
 			pasted.map(async (file) => {
 				const ext = file.name.includes('.') ? '' : `.${file.type.split('/')[1] || 'bin'}`
 				const name =
@@ -107,14 +111,15 @@
 					data,
 				}
 			})
-		)
+			)
 
-		if (dtos.length > 0) {
-			if (!isFile) isFile = true
-			files = [...files, ...dtos]
+			if (dtos.length > 0) {
+				if (!isFile) isFile = true
+				files = [...files, ...dtos]
+			}
+		} finally {
+			isPasting = false
 		}
-
-		isPasting = false
 	}
 
 	class EmptyContentError extends Error {}
@@ -130,21 +135,24 @@
 				throw new EmptyContentError()
 			}
 
+			const limit = parseInt((timeExpiration ? note.expiration : note.views) as any)
+			if (!Number.isFinite(limit) || limit < 1) throw new Error('invalid expiration or views limit')
+
+			// transfer() detaches buffers - pass copies so failed submits can be retried
+			const fileCopies = ($state.snapshot(files) as FileDTO[]).map((f) => ({
+				...f,
+				data: f.data.slice(0),
+			}))
 			const noteInput: NoteInput = isFile
 				? transfer(
-						{
-							type: 'files',
-							files: $state.snapshot(files),
-						},
-						files.map((f) => f.data.buffer)
-					)
+					{ type: 'files', files: fileCopies },
+					fileCopies.map((f) => f.data.buffer)
+				)
 				: { type: 'text', text: textContent }
 			const payload = await worker.pack(noteInput, customPassword || undefined)
 			const serverNote: ServerNote = {
 				meta: {
-					...(timeExpiration
-						? { expiration: parseInt(note.expiration as any) }
-						: { views: parseInt(note.views as any) }),
+					...(timeExpiration ? { expiration: limit } : { views: limit }),
 					extra: payload.extra,
 				},
 				data: payload.data,
@@ -159,7 +167,11 @@
 			notify.success($t('home.messages.note_created'))
 		} catch (e) {
 			console.error(e)
-			notify.error($t('home.errors.note_error'))
+			if (e instanceof EmptyContentError) {
+				notify.error($t('home.errors.empty_content'))
+			} else {
+				notify.error($t('home.errors.note_error'))
+			}
 		} finally {
 			loading = null
 		}
