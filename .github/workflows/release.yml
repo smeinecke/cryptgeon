@@ -7,11 +7,28 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PREV="$(git describe --tags --abbrev=0 HEAD^ || true)"
+          gh release create "${{ github.ref_name }}" --generate-notes ${PREV:+--notes-start-tag "$PREV"}
+
+  # Docker images are only built on manual dispatch - tag pushes create a
+  # GitHub Release instead of publishing to ghcr.
   docker:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-smeinecke.3] - 2026-12-16
+
+### Changed
+
+- Pasted file extensions are resolved via the `mime` package instead of a custom lookup map (upstream review feedback on #211).
+- Tag pushes create a GitHub Release instead of publishing a Docker image; images are only built on manual workflow dispatch.
+
 ## [Unreleased] — v3 (major rewrite)
 
 ### Added
