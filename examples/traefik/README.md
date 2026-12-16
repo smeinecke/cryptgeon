@@ -26,10 +26,12 @@ services:
       - /data
 
   app:
-    image: cupcakearmy/cryptgeon:v3
+    image: ghcr.io/smeinecke/cryptgeon:3.0.0-smeinecke.4
     restart: unless-stopped
     depends_on:
       - cache
+    environment:
+      SIZE_LIMIT: 4 MiB
     networks:
       - default
       - proxy
@@ -70,9 +72,11 @@ services:
       - /data
 
   cryptgeon:
-    image: cupcakearmy/cryptgeon:v3
+    image: ghcr.io/smeinecke/cryptgeon:3.0.0-smeinecke.4
     depends_on:
       - cache
+    environment:
+      SIZE_LIMIT: 4 MiB
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.cryptgeon.rule=Host(`cryptgeon.localhost`)"

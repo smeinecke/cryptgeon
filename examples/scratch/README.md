@@ -116,7 +116,7 @@ services:
       - /data
 
   app:
-    image: cupcakearmy/cryptgeon:v3
+    image: ghcr.io/smeinecke/cryptgeon:3.0.0-smeinecke.4
     restart: unless-stopped
     depends_on:
       - cache
