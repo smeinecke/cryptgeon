@@ -15,7 +15,7 @@ axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["full"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["full"] }
+tower-http = { version = "0.6", features = ["full", "trace"] }
 redis = { version = "1", features = ["tls-native-tls"] }
 
 # Utility
@@ -27,3 +27,5 @@ bs62 = "0.1"
 byte-unit = "4"
 dotenv = "0.15"
 serde_bytes = "0.11.19"
+env_logger = "0.11.13"
+log = "0.4.35"
