@@ -21,9 +21,10 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
         run: |
           PREV="$(git describe --tags --abbrev=0 HEAD^ || true)"
-          gh release create "${{ github.ref_name }}" --generate-notes ${PREV:+--notes-start-tag "$PREV"}
+          gh release create "$TAG" --generate-notes ${PREV:+--notes-start-tag "$PREV"}
 
   # Docker images are only built on manual dispatch - tag pushes create a
   # GitHub Release instead of publishing to ghcr.
