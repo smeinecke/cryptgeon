@@ -92,7 +92,7 @@ Docker es la manera más fácil. Aquí encontramos [la imagen oficial](https://h
 
 services:
   cache:
-    image: valkey/valkey:7-alpine
+    image: valkey/valkey:9-alpine
     # This is required to stay in RAM only.
     command: valkey-server --save "" --appendonly no
     # Set a size limit. See link below on how to customise.
@@ -103,7 +103,7 @@ services:
       - /data
 
   app:
-    image: cupcakearmy/cryptgeon:v3
+    image: ghcr.io/smeinecke/cryptgeon:3.0.0-smeinecke.4
     depends_on:
       - cache
     environment:
