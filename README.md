@@ -122,7 +122,7 @@ services:
       - /data
 
   app:
-    image: ghcr.io/smeinecke/cryptgeon:3.0.0-smeinecke.4
+    image: ghcr.io/smeinecke/cryptgeon:3.0.0-smeinecke.5
     depends_on:
       - cache
     environment:
